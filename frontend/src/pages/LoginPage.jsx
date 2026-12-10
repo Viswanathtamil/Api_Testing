@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 
 /* ---------- Network background (generated once, same every render) ---------- */
@@ -49,7 +49,7 @@ function buildNetwork() {
   return { nodes, edges, W, H };
 }
 
-function Network() {
+export function Network() {
   const { nodes, edges, W, H } = useMemo(buildNetwork, []);
   // a handful of edges carry a travelling "request" dot
   const packets = edges.filter((_, i) => i % 6 === 0);
@@ -106,6 +106,31 @@ function Network() {
   );
 }
 
+/* ---------- Left side text ---------- */
+export function Hero() {
+  return (
+    <section className="lp-hero">
+      <div className="lp-mark" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="5" cy="12" r="2.2" />
+          <circle cx="19" cy="5" r="2.2" />
+          <circle cx="19" cy="19" r="2.2" />
+          <path d="M7 11l10-5M7 13l10 5" />
+        </svg>
+      </div>
+      <h1>API Testing</h1>
+      <p className="lp-lead">
+        Load your OpenAPI file, add your credentials, and check every endpoint in one place.
+      </p>
+      <ul className="lp-points">
+        <li>8 authentication types, set separately for each domain</li>
+        <li>Run a single request or check a whole module at once</li>
+        <li>Download a report of every result</li>
+      </ul>
+    </section>
+  );
+}
+
 /* ---------- Page ---------- */
 export default function LoginPage() {
   const { user, login } = useAuth();
@@ -142,25 +167,7 @@ export default function LoginPage() {
       <div className="lp-vignette" aria-hidden="true" />
 
       <div className="lp-shell">
-        <section className="lp-hero">
-          <div className="lp-mark" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="5" cy="12" r="2.2" />
-              <circle cx="19" cy="5" r="2.2" />
-              <circle cx="19" cy="19" r="2.2" />
-              <path d="M7 11l10-5M7 13l10 5" />
-            </svg>
-          </div>
-          <h1>API Testing</h1>
-          <p className="lp-lead">
-            Load your OpenAPI file, add your credentials, and check every endpoint in one place.
-          </p>
-          <ul className="lp-points">
-            <li>8 authentication types, set separately for each domain</li>
-            <li>Run a single request or check a whole module at once</li>
-            <li>Download a report of every result</li>
-          </ul>
-        </section>
+        <Hero />
 
         <form className="lp-card" onSubmit={submit} noValidate>
           <h2>Sign in</h2>
@@ -210,6 +217,10 @@ export default function LoginPage() {
           <button type="submit" className="lp-submit" disabled={busy}>
             {busy ? "Signing in…" : "Login"}
           </button>
+          <p className="lp-sub" style={{ textAlign: "center", margin: "24px 0 0" }}>
+            New here?{" "}
+            <Link to="/register" style={{ color: "#1560ec", fontWeight: 600, textDecoration: "none" }}>Create account</Link>
+          </p>
         </form>
       </div>
     </div>
