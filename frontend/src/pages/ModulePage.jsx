@@ -45,10 +45,10 @@ export default function ModulePage() {
     if ((modules[moduleName] || []).some(belongs)) return;
     let best = "";
     let bestCount = 0;
-    for (const [name, list] of Object.entries(modules)) {
+    for (const [modName, list] of Object.entries(modules)) {
       const count = list.filter(belongs).length;
       if (count > bestCount) {
-        best = name;
+        best = modName;
         bestCount = count;
       }
     }

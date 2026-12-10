@@ -2,7 +2,7 @@
 // - .pdf  -> text extracted with pdf.js  (npm i pdfjs-dist)
 // - others (.json, .txt, .md, .csv, .yaml, .log ...) -> read as text
 
-export async function readFileText(file) {
+export async function readfileText(file) {
   const name = file.name.toLowerCase();
   if (name.endsWith(".pdf") || file.type === "application/pdf") return readPdf(file);
   return file.text();

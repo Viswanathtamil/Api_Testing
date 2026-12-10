@@ -155,6 +155,8 @@ export async function runRequest({
   spec, // parsed spec (SpecContext). Needed for frontend validation
   validate = "warn", // "warn" = check, still send | "block" = do not send if invalid | "off"
   _retried = false, // internal: true on the one automatic CSRF retry
+  signal, // optional AbortSignal from the caller (Stop button / per-request timeout)
+  timeoutMs, // optional: overrides the default 30 s for this one request
 }) {
   // A file copied from Markdown can contain escaped characters such as emp\_ccbs\_mapping.
   // A backslash is never part of a real API path, so remove it: emp_ccbs_mapping.
@@ -257,7 +259,8 @@ export async function runRequest({
   }
 
   // What we ask the proxy to send
-  const proxyInput = { method: endpoint.method, url, headers, timeoutMs: TIMEOUT_MS };
+  const limit = timeoutMs > 0 ? timeoutMs : TIMEOUT_MS;
+  const proxyInput = { method: endpoint.method, url, headers, timeoutMs: limit };
   let sentBodyText = ""; // the body as text, so the Request tab can show what was really sent
 
   if (!["GET", "HEAD"].includes(endpoint.method)) {
@@ -309,7 +312,17 @@ export async function runRequest({
 
   // Stop requests that never answer, so the UI does not wait forever.
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS + 3000);
+  const timer = setTimeout(() => controller.abort(), limit + 3000);
+  // Caller can cancel (Stop button, per-request timeout): abort the real fetch.
+  let abortedByCaller = false;
+  const onCallerAbort = () => {
+    abortedByCaller = true;
+    controller.abort();
+  };
+  if (signal) {
+    if (signal.aborted) onCallerAbort();
+    else signal.addEventListener("abort", onCallerAbort, { once: true });
+  }
 
   const started = performance.now();
   const elapsed = () => Math.round(performance.now() - started);
@@ -412,6 +425,8 @@ export async function runRequest({
               formValues,
               contentType,
               _retried: true,
+              signal,
+              timeoutMs,
             });
             return { ...retry, validationErrors }; // the retry did not validate, keep the first result
           }
@@ -519,11 +534,15 @@ export async function runRequest({
       error: true,
       time: elapsed(),
       tokenSkipped,
-      message: timedOut
+      cancelled: abortedByCaller,
+      message: abortedByCaller
+        ? "Request cancelled."
+        : timedOut
         ? explainError("TIMEOUT", url)
         : "The checker proxy is not reachable. Make sure npm run dev is running.",
     };
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", onCallerAbort);
   }
 }

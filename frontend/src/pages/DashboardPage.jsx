@@ -14,7 +14,7 @@ import {
   parseSpecText,
 } from "../utils/parseSpec.js";
 import { hasCredentials } from "../utils/token.js";
-import { readFileText } from "../utils/readFile.js";
+import { readfileText } from "../utils/readfile.js";
 
 const FORMATS = [
   { title: "Swagger / OpenAPI", text: "The swagger.json from your backend." },
@@ -59,7 +59,7 @@ export default function DashboardPage() {
     setError("");
     if (!file) return;
     try {
-      const parsed = parseSpecText(await readFileText(file), file.name);
+      const parsed = parseSpecText(await readfileText(file), file.name);
       // read domain tokens BEFORE loadSpec (it removes the x-api-test block)
       const conn = getConnection(parsed);
       const found = { ...conn.tokens };

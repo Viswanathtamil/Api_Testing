@@ -51,11 +51,61 @@ function withVerdict(endpoint, res, domain) {
 }
 
 /**
+ * Runs runRequest with an optional timeout, optional retries and an optional stop signal.
+ * Defaults (timeoutMs = 0, retries = 0, no signal) keep the old behaviour.
+ * The timeout / stop really CANCELS the fetch (AbortController), not just the waiting.
+ */
+async function runGuarded(args, { timeoutMs = 0, retries = 0, signal } = {}) {
+  // Only retry GET: retrying POST/PUT/DELETE could create or delete things twice.
+  const maxRetries = args.endpoint?.method === "GET" ? retries : 0;
+  let res;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    if (signal?.aborted) return { error: true, message: "Stopped by user.", url: "", time: 0 };
+
+    const ctrl = new AbortController();
+    let timedOut = false;
+    let threw = false;
+    const onStop = () => ctrl.abort();
+    signal?.addEventListener("abort", onStop, { once: true });
+    const timer = timeoutMs
+      ? setTimeout(() => {
+          timedOut = true;
+          ctrl.abort();
+        }, timeoutMs)
+      : null;
+    try {
+      res = await runRequest({ ...args, signal: ctrl.signal, timeoutMs: timeoutMs || undefined });
+    } catch (e) {
+      threw = true; // e.g. missing path parameter: retrying will not help
+      res = { error: true, message: e.message, url: "" };
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onStop);
+    }
+
+    if (timedOut && res.error) res = { ...res, message: `Timed out after ${timeoutMs} ms` };
+    if (signal?.aborted) return res.error ? { ...res, message: "Stopped by user." } : res;
+    const retryable = !threw && (res.error || res.status >= 500);
+    if (!retryable || attempt === maxRetries) return res;
+  }
+  return res;
+}
+
+/**
  * Send one endpoint using sample values, so it can be run without any typing.
  * live = true  -> `tokens` is a private copy that requestRunner may update with the
  *                 newest CSRF values (used by "Check Status of All").
+ * options      -> { timeoutMs, retries, signal } (all optional, default = off)
  */
-export async function checkEndpoint({ spec, endpoint, baseUrl, token, tokens = {}, live = false }) {
+export async function checkEndpoint({
+  spec,
+  endpoint,
+  baseUrl,
+  token,
+  tokens = {},
+  live = false,
+  options = {},
+}) {
   const domain = domainOfEndpoint(endpoint, baseUrl);
   const params = getParameters(spec, endpoint);
   const body = getRequestBody(spec, endpoint);
@@ -84,19 +134,22 @@ export async function checkEndpoint({ spec, endpoint, baseUrl, token, tokens = {
   }
 
   try {
-    const res = await runRequest({
-      baseUrl,
-      endpoint,
-      params,
-      values,
-      token,
-      tokens,
-      live,
-      bodyKind: body?.kind,
-      bodyText: body?.kind === "json" ? JSON.stringify(body.sample ?? {}) : "",
-      formValues,
-      contentType: body?.contentType,
-    });
+    const res = await runGuarded(
+      {
+        baseUrl,
+        endpoint,
+        params,
+        values,
+        token,
+        tokens,
+        live,
+        bodyKind: body?.kind,
+        bodyText: body?.kind === "json" ? JSON.stringify(body.sample ?? {}) : "",
+        formValues,
+        contentType: body?.contentType,
+      },
+      options
+    );
     return withVerdict(endpoint, res, domain);
   } catch (e) {
     return withVerdict(endpoint, { error: true, message: e.message, url: "" }, domain);
@@ -117,6 +170,8 @@ function anyCsrf(tokens) {
  *  - the run works on a LIVE COPY of the tokens, which requestRunner keeps up to date,
  *  - when CSRF is on, requests run one after another (concurrency 1), otherwise two
  *    parallel requests could use a token the server has just replaced.
+ *
+ * options -> { timeoutMs, retries } (optional), e.g. { timeoutMs: 15000, retries: 1 }
  */
 export async function checkAll({
   spec,
@@ -125,6 +180,8 @@ export async function checkAll({
   tokens = {},
   onResult,
   concurrency = 4,
+  options = {},
+  signal, // optional AbortSignal: Stop button cancels requests that are in flight
   shouldStop = () => false,
 }) {
   const seen = new Set();
@@ -135,10 +192,11 @@ export async function checkAll({
   const live = JSON.parse(JSON.stringify(tokens || {}));
   const workers = anyCsrf(live) ? 1 : concurrency;
 
+  const opts = signal ? { ...options, signal } : options;
   const results = new Map();
   let next = 0;
   const worker = async () => {
-    while (next < endpoints.length && !shouldStop()) {
+    while (next < endpoints.length && !shouldStop() && !signal?.aborted) {
       const ep = endpoints[next++];
       const res = await checkEndpoint({
         spec,
@@ -147,6 +205,7 @@ export async function checkAll({
         token,
         tokens: live,
         live: true,
+        options: opts,
       });
       results.set(ep.id, res);
       onResult?.(ep, res);
@@ -159,21 +218,38 @@ export async function checkAll({
 /** Dashboard summary: per-domain and overall counts (status category, verified, avg time). */
 export function summarize(endpoints, results) {
   const byDomain = {};
-  const total = { total: 0, ok: 0, verified: 0, failed: 0, statusCodes: {} };
+  const total = { total: 0, ok: 0, verified: 0, failed: 0, skipped: 0, statusCodes: {} };
   for (const ep of endpoints) {
     const r = results.get ? results.get(ep.id) : results[ep.id];
     if (!r) continue;
     const d = r.domain || "default";
-    const s = (byDomain[d] ||= { total: 0, ok: 0, verified: 0, failed: 0, statusCodes: {}, timeSum: 0 });
+    const s = (byDomain[d] ||= {
+      total: 0,
+      ok: 0,
+      verified: 0,
+      failed: 0,
+      skipped: 0,
+      statusCodes: {},
+      timeSum: 0,
+      timedCount: 0,
+    });
+    const cat = classify(r);
     for (const t of [s, total]) {
       t.total++;
-      if (classify(r) === "ok") t.ok++;
+      if (cat === "ok") t.ok++;
+      else if (cat === "skipped") t.skipped++;
       else t.failed++;
       if (r.verified) t.verified++;
       if (r.status) t.statusCodes[r.status] = (t.statusCodes[r.status] || 0) + 1;
     }
-    s.timeSum += r.time || 0;
+    // average only over requests that actually have a measured time
+    if (r.time) {
+      s.timeSum += r.time;
+      s.timedCount++;
+    }
   }
-  for (const s of Object.values(byDomain)) s.avgTime = s.total ? Math.round(s.timeSum / s.total) : 0;
+  for (const s of Object.values(byDomain)) {
+    s.avgTime = s.timedCount ? Math.round(s.timeSum / s.timedCount) : 0;
+  }
   return { byDomain, total };
 }
