@@ -1,9 +1,9 @@
-
 {
   "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": "/index.html"
-    }
-  ]
+    { "source": "/__check", "destination": "/api/check" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ],
+  "functions": {
+    "api/check.js": { "maxDuration": 30 }
+  }
 }
