@@ -1,6 +1,7 @@
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
+import rateLimit from "express-rate-limit";
 import mysql from "mysql2/promise";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -19,8 +20,14 @@ await db.query(`CREATE TABLE IF NOT EXISTS app_users (
 )`);
 
 const app = express();
-app.use(cors({ origin: "http://localhost:5173" }));
+app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173" }));
 app.use(express.json());
+app.set("trust proxy", 1); // read the real visitor IP behind the host's proxy
+app.use("/api", rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 50,
+  message: { message: "Too many attempts. Please wait 15 minutes and try again." },
+}));
 
 const valid = (u, p) =>
   typeof u === "string" && u.trim().length >= 3 && u.trim().length <= 100 &&
