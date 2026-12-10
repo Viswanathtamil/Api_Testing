@@ -1,7 +1,7 @@
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import mysql from "mysql2/promise";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -11,6 +11,8 @@ if (!DB_USER || !DB_NAME || !JWT_SECRET) throw new Error("Set DB_USER, DB_NAME a
 
 const db = mysql.createPool({
   host: DB_HOST, port: Number(DB_PORT), user: DB_USER, password: DB_PASSWORD, database: DB_NAME,
+  // cloud databases such as TiDB require an encrypted connection
+  ssl: process.env.DB_SSL === "true" ? { minVersion: "TLSv1.2" } : undefined,
 });
 
 await db.query(`CREATE TABLE IF NOT EXISTS app_users (
