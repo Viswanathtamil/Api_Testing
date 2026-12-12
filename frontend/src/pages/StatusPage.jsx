@@ -7,7 +7,6 @@ import { CATEGORY_LABEL, checkEndpoint, classify } from "../utils/bulkRunner.js"
 import MethodBadge from "../components/MethodBadge.jsx";
 import ResponseViewer from "../components/ResponseViewer.jsx";
 import AppHeader from "../components/AppHeader.jsx";
-import ConnectionSettings from "../components/ConnectionSettings.jsx";
 import PageToolbar from "../components/PageToolbar.jsx";
 import Spinner from "../components/Spinner.jsx";
 import { validateUrl } from "../utils/validateUrl.js";
@@ -31,7 +30,8 @@ export default function StatusPage() {
   const { spec, fileName, baseUrl, token } = useSpec();
   const { tokens } = useAuth(); // per-domain auth + CSRF (was missing: bulk runs sent none of it)
 
-  const [methods, setMethods] = useState(["GET", "HEAD", "OPTIONS"]);
+  const [methods, setMethods] = useState(ALL_METHODS);
+  const [typedUrl, setTypedUrl] = useState(null); // null = dashboard Base URL
   const [runScope, setRunScope] = useState("all"); // all | method | single
   const [oneMethod, setOneMethod] = useState("GET"); // By method mode
   const [pickedId, setPickedId] = useState(""); // Single endpoint mode
@@ -47,6 +47,22 @@ export default function StatusPage() {
     const seen = new Set();
     return list.filter((e) => !seen.has(e.id) && seen.add(e.id));
   }, [modules, scope]);
+
+  const url = typedUrl ?? baseUrl ?? "";
+
+  // Base URL suggestions: dashboard value + hosts found in the file
+  const urlOptions = useMemo(() => {
+    const hosts = endpoints.map((e) => e.path.match(/^https?:\/\/[^/]+/i)?.[0]);
+    return [...new Set([baseUrl, ...hosts].filter(Boolean))];
+  }, [endpoints, baseUrl]);
+
+  // File la full URL iruntha, pudhu Base URL ku maathi run pannum
+  const withUrl = (endpoint) => {
+    const from = (baseUrl || "").replace(/\/$/, "");
+    const to = url.replace(/\/$/, "");
+    if (!from || from === to || !endpoint.path.startsWith(from + "/")) return endpoint;
+    return { ...endpoint, path: to + endpoint.path.slice(from.length) };
+  };
 
   const toggle = (m) =>
     setMethods((prev) => (prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m]));
@@ -64,12 +80,7 @@ export default function StatusPage() {
     return endpoints.filter((e) => methods.includes(e.method));
   }, [endpoints, runScope, oneMethod, pickedId, methods]);
 
-  const changingOn =
-    runScope === "method"
-      ? CHANGING.includes(oneMethod)
-      : runScope === "single"
-      ? selected.some((e) => CHANGING.includes(e.method))
-      : methods.some((m) => CHANGING.includes(m));
+  const changingCount = selected.filter((e) => CHANGING.includes(e.method)).length;
 
   const buttonLabel =
     runScope === "single"
@@ -82,15 +93,20 @@ export default function StatusPage() {
   // (endpoints with their own absolute https:// URL do not need it).
   const needsBase = selected.some((e) => !/^https?:\/\//i.test(e.path));
   const urlCheck = needsBase
-    ? validateUrl(baseUrl)
+    ? validateUrl(url)
     : { valid: true, warning: false, message: "" };
 
   const start = async () => {
     if (!urlCheck.valid) return; // never run with an invalid URL
+    if (
+      changingCount &&
+      !window.confirm(`${changingCount} APIs can change or delete data. Run them?`)
+    )
+      return;
     stopRef.current = false;
     setRunning(true);
     setOpenId(null);
-    const list = selected;
+    const list = selected.map(withUrl);
     setRows(list.map((endpoint) => ({ endpoint, state: "pending", result: null })));
     // Private copy of the per-domain credentials. requestRunner writes the newest CSRF
     // values into it after every response, so the NEXT request uses them.
@@ -107,7 +123,7 @@ export default function StatusPage() {
         const result = await checkEndpoint({
           spec,
           endpoint: list[i],
-          baseUrl,
+          baseUrl: url,
           token,
           tokens: live,
           live: true,
@@ -152,11 +168,6 @@ ${error?.message || error}`
   return (
     <div className="module-page">
       <AppHeader>
-        {scope !== ALL && (
-          <Link className="toplink" to={`/module/${encodeURIComponent(scope)}`}>
-            Back to {scope}
-          </Link>
-        )}
         <Link className="toplink" to="/dashboard">
           Dashboard
         </Link>
@@ -173,7 +184,23 @@ ${error?.message || error}`
           {fileName} · {scope === ALL ? "all modules" : scope} · {endpoints.length} endpoints
         </p>
 
-        <ConnectionSettings />
+        {/* Authorization dashboard la mattum; inga Base URL */}
+        <div className="method-pick">
+          <strong>Base URL:</strong>
+          <input
+            list="base-urls"
+            value={url}
+            onChange={(e) => setTypedUrl(e.target.value)}
+            placeholder="Type or select base URL"
+            disabled={running}
+            style={{ width: "100%", maxWidth: 420, padding: "8px 10px" }}
+          />
+          <datalist id="base-urls">
+            {urlOptions.map((u) => (
+              <option key={u} value={u} />
+            ))}
+          </datalist>
+        </div>
 
         {/* Run scope: All / By method / Single endpoint */}
         <div className="method-pick">
@@ -227,7 +254,7 @@ ${error?.message || error}`
             <select
               value={pickedId}
               onChange={(e) => setPickedId(e.target.value)}
-              style={{ minWidth: 360, padding: "8px 10px" }}
+              style={{ width: "100%", maxWidth: 420, padding: "8px 10px" }}
             >
               <option value="">Select an endpoint…</option>
               {endpoints.map((e) => (
@@ -239,7 +266,7 @@ ${error?.message || error}`
           </div>
         )}
 
-        {changingOn && (
+        {changingCount > 0 && (
           <div className="warn">
             POST, PUT, PATCH and DELETE send sample data and can create, change or delete real
             records. Only enable them on a test server.

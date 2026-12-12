@@ -33,7 +33,7 @@ export default function ModulePage() {
 
   // When the Base URL is changed (dropdown above), show the paths of that Base URL below:
   // jump to the module whose endpoints belong to the chosen domain.
-  // Only reacts to a CHANGE of the Base URL, so choosing a module by hand still works.
+  // Only reacts to a CHANGE of the Base URL.
   const prevBase = useRef(baseUrl);
   useEffect(() => {
     if (prevBase.current === baseUrl) return;
@@ -62,20 +62,7 @@ export default function ModulePage() {
 
   return (
     <div className="module-page">
-      <AppHeader>
-        <label htmlFor="mod-switch">Select a module</label>
-        <select
-          id="mod-switch"
-          value={moduleName}
-          onChange={(e) => navigate(`/module/${encodeURIComponent(e.target.value)}`)}
-        >
-          {Object.keys(modules).map((m) => (
-            <option key={m} value={m}>
-              {m}
-            </option>
-          ))}
-        </select>
-      </AppHeader>
+      <AppHeader />
 
       <main className="container">
         <PageToolbar backTo="/dashboard" onRefresh={refresh} refreshing={refreshing} />

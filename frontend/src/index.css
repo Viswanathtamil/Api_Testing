@@ -1627,3 +1627,81 @@ input, select, textarea { border-radius: 8px; }
   font-family: var(--mono);
   font-size: 12px;
 }
+
+/* =========================================================
+   COMPACT SIZES - neat fields on all screens
+   (kept last so it overrides earlier rules)
+   ========================================================= */
+
+/* page width */
+.container { max-width: 880px; padding: 20px 20px 48px; }
+.container h1 { font-size: 24px; }
+.dashboard-page .dashboard-main,
+.dashboard-page .dashboard-hero-inner { max-width: 900px; }
+.app-shell:has(.dash-grid) .band-inner,
+.app-shell:has(.dash-grid) .dash-grid,
+.app-shell:has(.dash-grid) .site-footer { max-width: 1040px; }
+
+/* fields */
+html body :is(.container, .panel, .dashboard-panel)
+  :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select) {
+  max-width: 460px;
+  height: 36px;
+  min-height: 36px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  padding-left: 12px;
+  font-size: 14px;
+  border-radius: 8px;
+}
+.pw-wrap, .auth-field .pw-wrap { max-width: 460px; }
+.lp-card input { padding: 9px 12px; font-size: 14px; }
+.lp-submit { padding: 10px 16px; font-size: 14px; }
+
+/* cards and spacing */
+.auth-card { padding: 14px 16px; border-radius: 12px; }
+.auth-field { gap: 4px; margin-bottom: 10px; }
+.auth-card h3, .auth-card .csrf-head h4 { font-size: 16px; }
+.auth-card .csrf-block { margin-top: 12px; padding-top: 12px; }
+
+/* buttons */
+.actions { margin: 14px 0; gap: 10px; }
+.actions .btn { min-height: 38px; min-width: 120px; padding: 0 18px; font-size: 14px; }
+.actions select { flex: 0 0 auto; min-height: 38px; }
+
+/* result boxes */
+.summary { gap: 8px; }
+.sum { min-height: 64px; padding: 8px 12px; }
+.sum b { font-size: 20px; }
+.sum span { white-space: normal; }
+
+/* mobile */
+@media (max-width: 640px) {
+  html body :is(.container, .panel, .dashboard-panel)
+    :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select),
+  .pw-wrap, .auth-field .pw-wrap { max-width: 100%; }
+  .method-pick > :first-child:not(.check) { flex: 0 0 100%; }
+  .method-pick select { min-width: 0; width: 100%; }
+  .actions select { flex: 1 1 100%; }
+  .status-table { display: block; overflow-x: auto; }
+}
+
+/* "Filter by path" box: small, same line as the method chips */
+html body .container .filters input.search:not([type="checkbox"]):not([type="radio"]) {
+  width: 200px;
+  max-width: 100%;
+  height: 32px;
+  min-height: 32px;
+  margin-left: auto;
+  font-size: 13px;
+}
+
+/* Top bar "Select a module": short dropdown */
+.topbar .topbar-right select {
+  width: 220px;
+  min-width: 0;
+  max-width: 100%;
+  height: 34px;
+  padding: 4px 10px;
+  font-size: 14px;
+}

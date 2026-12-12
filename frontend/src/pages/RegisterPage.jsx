@@ -28,6 +28,7 @@ export default function RegisterPage() {
   const [show, setShow] = useState({ password: false, confirm: false });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [success, setSuccess] = useState("");
 
   if (user) return <Navigate to="/dashboard" replace />;
 
@@ -50,9 +51,13 @@ export default function RegisterPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.message || "Could not create the account.");
+      // login() panna udane page maaridum, so message ah mudhalla kaatti wait pannrom
+      setSuccess("Registration successful! ");
+      await new Promise((resolve) => setTimeout(resolve, 2000));
       await login(username, password);
       navigate("/dashboard", { replace: true });
     } catch (err) {
+      setSuccess("");
       setError(err.message);
     } finally {
       setBusy(false);
@@ -101,8 +106,17 @@ export default function RegisterPage() {
           {field("password", "Password", "password", "new-password")}
           {field("confirm", "Confirm password", "password", "new-password")}
           {error && <div className="lp-error" role="alert">{error}</div>}
+          {success && (
+            <div
+              role="status"
+              style={{ margin: "0 0 14px", padding: "10px 12px", borderRadius: 10, background: "#dcf5e4",
+                       border: "1px solid #a7e0bd", color: "#0f7a35", fontSize: 13, fontWeight: 600 }}
+            >
+              ✓ {success}
+            </div>
+          )}
           <button type="submit" className="lp-submit" disabled={busy}>
-            {busy ? "Creating account…" : "Create account"}
+            {success ? "Account created" : busy ? "Creating account…" : "Create account"}
           </button>
           <p className="lp-sub" style={{ textAlign: "center", margin: "24px 0 0" }}>
             Already have an account?{" "}

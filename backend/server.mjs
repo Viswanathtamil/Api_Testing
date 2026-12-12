@@ -33,7 +33,7 @@ app.use("/api", rateLimit({
 
 const valid = (u, p) =>
   typeof u === "string" && u.trim().length >= 3 && u.trim().length <= 100 &&
-  typeof p === "string" && p.length >= 8 && p.length <= 72;
+  typeof p === "string" && p.length >= 3 && p.length <= 72;
 
 const sign = (id, username) => ({
   username,
@@ -43,7 +43,7 @@ const sign = (id, username) => ({
 app.post("/api/register", async (req, res) => {
   const { username, password } = req.body ?? {};
   if (!valid(username, password))
-    return res.status(400).json({ message: "Username needs 3 to 100 characters, password 8 to 72" });
+    return res.status(400).json({ message: "Username needs 3 to 100 characters, password 3 to 72" });
   try {
     const name = username.trim();
     const [result] = await db.execute(
